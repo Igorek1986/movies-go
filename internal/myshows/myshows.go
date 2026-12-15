@@ -209,11 +209,13 @@ func FindShow(ctx context.Context, mc *store.MediaCardEpInfo, titleEN string) in
 				return s.ID
 			}
 		}
-		// Pass 2: exact match without year (year may differ by 1 between TMDB and MyShows)
+		// Pass 2: exact match within ±1 year (year may differ by 1 between TMDB and MyShows)
 		if yr != "" {
-			for _, s := range shows {
-				if matches(s) {
-					return s.ID
+			if y, err := strconv.Atoi(yr); err == nil {
+				for _, s := range shows {
+					if matches(s) && s.Year > 0 && (s.Year-y >= -1 && s.Year-y <= 1) {
+						return s.ID
+					}
 				}
 			}
 		}
