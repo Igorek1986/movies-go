@@ -85,7 +85,7 @@ func UnwatchedTVShows(ctx context.Context, deviceID int64, profileID string, per
 	//nolint:gosec // unwatchedOrderBy only returns literals from a fixed whitelist; cutoff comes from AiredCutoffDate (admin setting only)
 	sql := `
 		WITH watched_hashes AS (
-			SELECT tc.item AS hash
+			SELECT tc.card_id, tc.item AS hash
 			FROM timecodes tc
 			WHERE tc.device_id = $1 AND tc.profile_id = $2
 			  AND ((tc.data::jsonb->>'percent')::numeric >= $3
@@ -122,7 +122,7 @@ func UnwatchedTVShows(ctx context.Context, deviceID int64, profileID string, per
 					  AND wh.hash IS NOT NULL
 			       ) AS watched
 			FROM episodes e
-			LEFT JOIN watched_hashes wh ON wh.hash = e.hash
+			LEFT JOIN watched_hashes wh ON wh.card_id = mc.card_id AND wh.hash = e.hash
 			WHERE e.tmdb_show_id = mc.tmdb_id AND NOT e.is_special
 		) c ON true
 		LEFT JOIN LATERAL (
@@ -130,7 +130,7 @@ func UnwatchedTVShows(ctx context.Context, deviceID int64, profileID string, per
 			FROM episodes e
 			WHERE e.tmdb_show_id = mc.tmdb_id AND NOT e.is_special
 			  AND e.air_date IS NOT NULL AND e.air_date <= ` + cutoff + `
-			  AND NOT EXISTS (SELECT 1 FROM watched_hashes wh WHERE wh.hash = e.hash)
+			  AND NOT EXISTS (SELECT 1 FROM watched_hashes wh WHERE wh.card_id = mc.card_id AND wh.hash = e.hash)
 			ORDER BY e.air_date ASC, e.season ASC, e.episode ASC
 			LIMIT 1
 		) ne ON true
@@ -174,7 +174,7 @@ func UnwatchedTVShowProgress(ctx context.Context, deviceID int64, profileID, car
 		WITH watched_hashes AS (
 			SELECT tc.item AS hash
 			FROM timecodes tc
-			WHERE tc.device_id = $1 AND tc.profile_id = $2
+			WHERE tc.device_id = $1 AND tc.profile_id = $2 AND tc.card_id = $3
 			  AND ((tc.data::jsonb->>'percent')::numeric >= $4
 			       OR (tc.data::jsonb->>'special')::boolean IS TRUE)
 		)
@@ -259,7 +259,7 @@ func WatchedEpisodes(ctx context.Context, deviceID int64, profileID, cardID stri
 		SELECT e.hash, e.season, e.episode
 		FROM media_cards mc
 		JOIN episodes e ON e.tmdb_show_id = mc.tmdb_id AND NOT e.is_special
-		JOIN timecodes tc ON tc.device_id = $1 AND tc.profile_id = $2 AND tc.item = e.hash
+		JOIN timecodes tc ON tc.device_id = $1 AND tc.profile_id = $2 AND tc.card_id = mc.card_id AND tc.item = e.hash
 		WHERE mc.card_id = $3 AND mc.media_type = 'tv'
 		  AND ((tc.data::jsonb->>'percent')::numeric >= $4
 		       OR (tc.data::jsonb->>'special')::boolean IS TRUE)`,

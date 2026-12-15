@@ -1409,6 +1409,7 @@ func WatchedCardIDs(deviceID int64, profileID string, percent int) []string {
 					WHERE ((tc.data::jsonb->>'percent')::numeric >= $3
 					   OR (tc.data::jsonb->>'special')::boolean IS TRUE)
 					  AND NOT EXISTS (SELECT 1 FROM episodes e_sp
+					                  JOIN media_cards mc_sp ON mc_sp.tmdb_id = e_sp.tmdb_show_id AND mc_sp.card_id = tc.card_id
 					                  WHERE e_sp.hash = tc.item AND e_sp.is_special)
 				) AS w
 			FROM timecodes tc

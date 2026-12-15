@@ -178,7 +178,8 @@ func GetProfileStats(ctx context.Context, deviceID int64, profileID string) Prof
 	var epMinutes, movieMinutes int64
 	if err := postgres.Pool.QueryRow(ctx, `
 		SELECT COALESCE(SUM(ep.duration_sec), 0) / 60 FROM timecodes tc
-		JOIN episodes ep ON ep.hash = tc.item
+		JOIN media_cards mc ON mc.card_id = tc.card_id
+		JOIN episodes ep ON ep.tmdb_show_id = mc.tmdb_id AND ep.hash = tc.item
 		WHERE tc.device_id = $1 AND tc.profile_id = $2 AND tc.counted_at IS NOT NULL
 		  AND tc.card_id LIKE '%_tv'`,
 		deviceID, profileID).Scan(&epMinutes); err != nil {
@@ -255,7 +256,7 @@ func GetSeriesProgressBatch(ctx context.Context, deviceID int64, profileID strin
 	//nolint:gosec // cutoff comes from AiredCutoffDate (admin setting only), not user input
 	rows, err := postgres.Pool.Query(ctx, `
 		WITH watched_hashes AS (
-			SELECT tc.item AS hash
+			SELECT tc.card_id, tc.item AS hash
 			FROM timecodes tc
 			WHERE tc.device_id = $1 AND tc.profile_id = $2 AND tc.card_id = ANY($4)
 			  AND ((tc.data::jsonb->>'percent')::numeric >= $3
@@ -267,7 +268,7 @@ func GetSeriesProgressBatch(ctx context.Context, deviceID int64, profileID strin
 		                          AND wh.hash IS NOT NULL) AS watched
 		FROM media_cards mc
 		JOIN episodes e ON e.tmdb_show_id = mc.tmdb_id AND NOT e.is_special
-		LEFT JOIN watched_hashes wh ON wh.hash = e.hash
+		LEFT JOIN watched_hashes wh ON wh.card_id = mc.card_id AND wh.hash = e.hash
 		WHERE mc.card_id = ANY($4) AND mc.media_type = 'tv'
 		GROUP BY mc.card_id`,
 		deviceID, profileID, WatchedThreshold(ctx), cardIDs)
@@ -300,7 +301,7 @@ func GetRemainingWatchMinutes(ctx context.Context, deviceID int64, profileID str
 	var minutes int64
 	if err := postgres.Pool.QueryRow(ctx, `
 		WITH watched_hashes AS (
-			SELECT tc.item AS hash
+			SELECT tc.card_id, tc.item AS hash
 			FROM timecodes tc
 			WHERE tc.device_id = $1 AND tc.profile_id = $2 AND tc.card_id = ANY($4)
 			  AND ((tc.data::jsonb->>'percent')::numeric >= $3
@@ -309,7 +310,7 @@ func GetRemainingWatchMinutes(ctx context.Context, deviceID int64, profileID str
 		SELECT COALESCE(SUM(COALESCE(e.duration_sec, mc.episode_run_time * 60, 0)), 0) / 60
 		FROM media_cards mc
 		JOIN episodes e ON e.tmdb_show_id = mc.tmdb_id AND NOT e.is_special
-		LEFT JOIN watched_hashes wh ON wh.hash = e.hash
+		LEFT JOIN watched_hashes wh ON wh.card_id = mc.card_id AND wh.hash = e.hash
 		WHERE mc.card_id = ANY($4)
 		  AND e.air_date IS NOT NULL AND e.air_date <= `+cutoff+`
 		  AND wh.hash IS NULL`,

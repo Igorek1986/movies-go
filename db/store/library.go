@@ -78,7 +78,7 @@ func ListWatchingCardIDs(ctx context.Context, deviceID int64, profileID string, 
 	//nolint:gosec // cutoff comes from AiredCutoffDate (admin setting only), not user input
 	rows, err := postgres.Pool.Query(ctx, `
 		WITH watched_hashes AS (
-			SELECT tc.item AS hash
+			SELECT tc.card_id, tc.item AS hash
 			FROM timecodes tc
 			WHERE tc.device_id = $1 AND tc.profile_id = $2
 			  AND ((tc.data::jsonb->>'percent')::numeric >= $3
@@ -98,7 +98,7 @@ func ListWatchingCardIDs(ctx context.Context, deviceID int64, profileID string, 
 			mc.status = 'Ended'
 			AND (SELECT COUNT(*) FROM episodes e
 			     WHERE e.tmdb_show_id = mc.tmdb_id AND NOT e.is_special
-			       AND EXISTS (SELECT 1 FROM watched_hashes wh WHERE wh.hash = e.hash))
+			       AND EXISTS (SELECT 1 FROM watched_hashes wh WHERE wh.card_id = mc.card_id AND wh.hash = e.hash))
 			    >= GREATEST(1, COALESCE(
 			         (SELECT COUNT(*) FROM episodes e2
 			          WHERE e2.tmdb_show_id = mc.tmdb_id AND NOT e2.is_special
@@ -133,7 +133,7 @@ func ListCompletedCardIDs(ctx context.Context, deviceID int64, profileID string,
 	//nolint:gosec // cutoff comes from AiredCutoffDate (admin setting only), not user input
 	rows, err := postgres.Pool.Query(ctx, `
 		WITH watched_hashes AS (
-			SELECT tc.item AS hash
+			SELECT tc.card_id, tc.item AS hash
 			FROM timecodes tc
 			WHERE tc.device_id = $1 AND tc.profile_id = $2
 			  AND ((tc.data::jsonb->>'percent')::numeric >= $3
@@ -153,7 +153,7 @@ func ListCompletedCardIDs(ctx context.Context, deviceID int64, profileID string,
 			  AND mc.status = 'Ended'
 			  AND (SELECT COUNT(*) FROM episodes e
 			       WHERE e.tmdb_show_id = mc.tmdb_id AND NOT e.is_special
-			         AND EXISTS (SELECT 1 FROM watched_hashes wh WHERE wh.hash = e.hash))
+			         AND EXISTS (SELECT 1 FROM watched_hashes wh WHERE wh.card_id = mc.card_id AND wh.hash = e.hash))
 			      >= GREATEST(1, COALESCE(
 			           (SELECT COUNT(*) FROM episodes e2
 			            WHERE e2.tmdb_show_id = mc.tmdb_id AND NOT e2.is_special
